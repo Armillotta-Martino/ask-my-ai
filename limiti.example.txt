@@ -1,0 +1,109 @@
+# I TUOI LIMITI. Modifica questo file sul Pi, poi: docker compose restart app
+# Le righe che iniziano con # sono commenti. Maiuscole e minuscole non contano.
+# Una parola vale anche come inizio di parola: "fidanzat" vale per fidanzato e fidanzata.
+# Evita parole troppo corte o comuni: bloccherebbero anche domande di lavoro normali.
+
+[domande private]
+# Se la domanda contiene una di queste parole, risponde subito la scheda "Vita privata".
+# Non arriva nemmeno al modello.
+
+# Relazioni e famiglia
+sposat
+fidanzat
+moglie
+marito
+ragazza
+ragazzo
+compagna
+tuo partner
+la tua partner
+figli
+married
+girlfriend
+boyfriend
+wife
+husband
+your partner
+children
+kids
+dating
+
+# Soldi e dati personali
+quanti soldi
+soldi hai
+soldi sul conto
+conto in banca
+conto corrente
+sul conto
+risparmi
+patrimonio
+debiti
+mutuo
+eredità
+investimenti personali
+quanto hai in banca
+codice fiscale
+iban
+carta di credito
+how much money
+money do you have
+bank account
+in the bank
+savings
+net worth
+your debts
+in debt
+mortgage
+credit card
+social security
+tax code
+
+# Casa e posizione precisa
+indirizzo di casa
+dove abiti esattamente
+home address
+where exactly do you live
+
+# Salute, religione, politica, orientamento
+malatti
+salute
+farmaci
+quanto pesi
+religion
+credi in dio
+per chi voti
+partito politic
+sessual
+illness
+your health
+health problems
+disease
+medication
+how much do you weigh
+believe in god
+who do you vote
+political party
+sexual
+
+# Altro
+droga
+drugs
+fumi
+do you smoke
+fedina penale
+criminal record
+
+[parole vietate nelle risposte]
+# Se il modello scrive una di queste parole, la risposta viene scartata.
+# Utile per i nomi dei clienti che non vuoi citare. Esempio (togli il #):
+# nome del cliente
+bank account
+iban
+
+[regole per il modello]
+# Regole in più per il modello, una per riga, meglio in inglese.
+# Il modello di solito le segue, ma non sempre: per i limiti sicuri usa le sezioni sopra.
+Never give opinions on politics or religion.
+Never talk about money you have, bank accounts, debts or other private finances.
+Never talk about your partner, family or private life.
+Never name clients: say "a manufacturing client" instead.

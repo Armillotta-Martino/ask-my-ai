@@ -5,4 +5,5 @@ __pycache__/
 llm/
 # Le schede vere e le domande di prova restano fuori dal repo
 schede.md
+limiti.txt
 domande_test.txt

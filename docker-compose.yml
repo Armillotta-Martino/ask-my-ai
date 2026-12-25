@@ -8,7 +8,9 @@ services:
       LLM_URL: http://llm:8080
     volumes:
       - ./data:/data
-    # Solo dal Pi stesso: il tunnel Cloudflare punta a http://localhost:8020.
+      # I tuoi limiti: si cambiano con un restart, senza build
+      - ./limiti.txt:/app/limiti.txt:ro
+    # Solo dal Pi stesso: il tunnel Cloudflare punta a http://localhost:8020 .
     ports:
       - "127.0.0.1:8020:8000"
     cpus: 2        # lascia meta' processore alle altre app sul Pi

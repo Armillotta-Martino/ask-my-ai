@@ -25,7 +25,7 @@ flowchart LR
 | Score | Answer |
 |---|---|
 | ≥ `SOGLIA_FACILE` (0.88) | my own answer, instantly |
-| between `SOGLIA_LLM` (0.35) and 0.88 | the language model writes a short answer from the closest topic |
+| between `SOGLIA_LLM` (0.35) and 0.88 | the language model writes a short answer from the two closest topics |
 | model off, busy or unsure, score ≥ `SOGLIA_DIRETTA` (0.70) | my own answer |
 | anything else | "I don't know", with my email |
 
@@ -35,9 +35,22 @@ The thresholds are environment variables: `valuta.py` runs a set of test questio
 
 A 1.5B model can invent things, so a generated answer is dropped when:
 
-- it contains a number that is not in my answers (an invented year, salary or duration);
+- it contains a number that is not in my answers, the question or the current year, and isn't a simple sum or difference of two of them (so "in 3 years I'll be 30" passes, an invented salary doesn't);
+- it contains a banned word from `limiti.txt`, such as a client's name;
 - it says, in any wording, that the text doesn't contain the answer;
 - it was cut off: only complete sentences are kept.
+
+### My own limits
+
+`limiti.txt` is a plain text file I edit on the Pi, with three sections (see [`limiti.example.txt`](limiti.example.txt)):
+
+| Section | What happens | Reliability |
+|---|---|---|
+| `[domande private]` | a question containing one of these words gets my "private life" answer at once; the model never sees it | always |
+| `[parole vietate nelle risposte]` | a generated answer containing one of these words is thrown away | always |
+| `[regole per il modello]` | extra instructions added to the model's prompt | usually |
+
+A word also matches the start of longer words, so `fidanzat` covers *fidanzato* and *fidanzata*. The file is mounted into the container, so a change needs only `docker compose restart app`. `CONTROLLO_NUMERI=no` in `.env` turns the number check off.
 
 The answer always comes back in the visitor's language, detected from common Italian and English words.
 
@@ -45,7 +58,7 @@ The answer always comes back in the visitor's language, detected from common Ita
 
 The Pi generates about 6 tokens a second, so a generated answer takes up to half a minute. To keep the chat usable:
 
-- the model gets only the closest topic, because reading the prompt is most of the wait;
+- the model gets only the two closest topics, because reading the prompt is most of the wait;
 - the most common questions skip the model completely;
 - one generation runs at a time, and other visitors get an answer from my text instead of waiting in a queue;
 - the model is warmed up at start-up, so the first real question is faster.
@@ -65,6 +78,7 @@ You need Docker. On a Raspberry Pi 4 use the 64-bit OS.
 ```bash
 cp schede.example.md schede.md                   # then write your own answers
 cp domande_test.example.txt domande_test.txt     # test questions, worded differently
+cp limiti.example.txt limiti.txt                 # your limits: private topics, banned words, rules
 cp .env.example .env                             # set API_TOKEN: openssl rand -hex 32
 docker compose up -d --build
 curl http://127.0.0.1:8020/salute
@@ -91,6 +105,7 @@ Point a Cloudflare Tunnel hostname to `http://localhost:8020`, then call `POST /
 | `app.py` | API, search, calls to the model, checks |
 | `schede.example.md` | answer format, with invented answers |
 | `domande_test.example.txt` | test questions and the expected topic |
+| `limiti.example.txt` | private topics, banned words and extra rules for the model |
 | `valuta.py` | runs the test questions to tune the thresholds |
 | `prova.py` | interactive test from the terminal |
 | `docker-compose.yml` | API + llama.cpp server, with CPU and memory limits |
@@ -98,7 +113,7 @@ Point a Cloudflare Tunnel hostname to `http://localhost:8020`, then call `POST /
 
 ## How I built it
 
-I started with search only: no model, just my answers and a threshold. It already handled most questions, and it could never invent anything. Then I added Qwen2.5 1.5B for questions in between, after trying a 3B model that was too slow on the Pi.
+I started with search only: no model, just my answers and a threshold. It already handled most questions, and it could never invent anything. Then I added Qwen2.5 1.5B for questions in between, after trying a 3B model that was too slow on the Pi. Later I let it do simple calculations from my facts, and moved my own limits into a text file I can change without touching the code.
 
 Most of the work was measuring. A fixed set of test questions, worded differently from my examples, shows at once whether a threshold change gives wrong answers. The logged questions show which topics are missing. The checks on generated answers came from reading what the model actually wrote.
 

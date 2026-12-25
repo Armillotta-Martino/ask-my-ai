@@ -10,6 +10,7 @@ echo "== 1/4 Carico i file"
 ssh "$HOST" "mkdir -p $DIR/data"
 scp -q app.py prova.py valuta.py schede.md domande_test.txt requirements.txt \
   Dockerfile docker-compose.yml .dockerignore "$HOST:$DIR/"
+[ -f limiti.txt ] && scp -q limiti.txt "$HOST:$DIR/"
 ssh "$HOST" "cd $DIR && { [ -f .env ] || { umask 077; echo API_TOKEN=\$(openssl rand -hex 32) > .env; }; }"
 
 echo "== 2/4 Build (la prima volta scarica il modello: alcuni minuti)"

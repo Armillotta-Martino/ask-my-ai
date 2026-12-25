@@ -20,6 +20,7 @@ SOGLIA_DIRETTA = float(os.getenv("SOGLIA_DIRETTA", "0.70"))
 LLM_URL = os.getenv("LLM_URL", "")  # vuoto = niente generazione
 TOKEN = os.getenv("API_TOKEN", "")
 MAX_AL_MINUTO = 10
+CONTROLLO_NUMERI = os.getenv("CONTROLLO_NUMERI", "si").lower() != "no"
 DATI = os.getenv("DATA_DIR", "")  # se impostata, salva le domande (mai gli IP)
 NON_SO = {
     "en": "I don't have information on that: please ask Martino, martino@armillottamartino.com.",
@@ -35,6 +36,33 @@ PAROLE = {
         me about with for on to and can could would tell know work worked working job jobs any s re
         hello hi yourself my it this that experience years project projects use""".split()),
 }
+
+
+def leggi_limiti(percorso=QUI / "limiti.txt"):
+    """Sezioni di limiti.txt -> {"domande private": [...], ...}. Senza file, nessun limite in piu'."""
+    sezioni, corrente = {}, None
+    try:
+        righe = Path(percorso).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return sezioni
+    for riga in (r.strip() for r in righe):
+        if not riga or riga.startswith("#"):
+            continue
+        if riga.startswith("[") and riga.endswith("]"):
+            corrente = sezioni.setdefault(riga[1:-1].strip().lower(), [])
+        elif corrente is not None:
+            corrente.append(riga)
+    return sezioni
+
+
+def contiene(testo, parole):
+    """True se il testo contiene una delle parole, anche come inizio di parola."""
+    return any(re.search(r"(?<!\w)" + re.escape(p.lower()), testo.lower()) for p in parole)
+
+
+LIMITI = leggi_limiti()
+PRIVATE = LIMITI.get("domande private", [])
+VIETATE = LIMITI.get("parole vietate nelle risposte", [])
 
 
 def leggi_schede(testo):
@@ -61,6 +89,8 @@ def lingua_di(testo):
     """"it", "en" oppure None se non si capisce."""
     parole = re.findall(r"[^\W\d_]+", testo.lower())
     it, en = (sum(p in PAROLE[x] for p in parole) for x in ("it", "en"))
+    if it == en == 0 and any(c.isalpha() and ord(c) > 0x24F for c in testo):
+        return "en"  # altro alfabeto (thai, cinese, russo...): risponde in inglese
     return "it" if it > en else "en" if en > it else None
 
 
@@ -92,6 +122,11 @@ class Motore:
         voce = next((v for v in self.voci
                      if v["titolo"] == voce["titolo"] and v["lingua"] == lingua), voce)
         base = dict(scheda=voce["titolo"], punteggio=round(punti, 3))
+        if contiene(domanda, PRIVATE):
+            privata = next((v for v in self.voci
+                            if v["titolo"] == "Vita privata" and v["lingua"] == lingua), None)
+            testo = privata["risposta"] if privata else NON_SO[lingua]
+            return dict(risposta=testo, audio=None, fonte="limite", scheda="Vita privata", punteggio=base["punteggio"])
         scheda = dict(risposta=voce["risposta"], audio=voce["audio"], fonte="scheda", **base)
         if punti >= SOGLIA_FACILE:
             return scheda
@@ -103,7 +138,7 @@ class Motore:
             return scheda
         return dict(risposta=NON_SO[lingua], fonte="nessuna", **base)
 
-    def schede_per_llm(self, trovate, lingua, quante=1):
+    def schede_per_llm(self, trovate, lingua, quante=2):
         """Le schede piu' vicine, senza doppioni e nella lingua giusta. Poche: il Pi legge piano."""
         titoli = list(dict.fromkeys(v["titolo"] for v, _ in trovate))[:quante]
         testi = []
@@ -117,9 +152,19 @@ class Motore:
 # Uguali per ogni domanda: il server le tiene in memoria e non le rilegge ogni volta.
 ISTRUZIONI = ("You are Martino's AI assistant. Answer a recruiter in the first person, as Martino. "
               "Use ONLY the facts in the TEXT. If the TEXT does not contain the answer, write only: "
-              "I DON'T KNOW. Do not add dates, companies, technologies or results. Maximum 3 sentences.")
+              "I DON'T KNOW. You may do simple calculations with the facts in the TEXT and today's date. "
+              "Do not add dates, companies, technologies or results. Maximum 3 sentences."
+              + "".join(" " + r for r in LIMITI.get("regole per il modello", [])))
 LINGUE = {"it": "Rispondi in italiano.", "en": "Answer in English."}
 _llm_occupato = threading.Lock()
+
+
+def numeri_inventati(testo, schede, domanda):
+    """True se la risposta contiene un numero che non viene dalle schede, dalla domanda o dall'anno,
+    ne' da una somma o differenza fra due di questi (27 + 3 = 30, 2026 - 2018 = 8)."""
+    base = {int(n) for n in re.findall(r"\d+", schede + " " + domanda)} | {int(time.strftime("%Y"))}
+    noti = base | {a + b for a in base for b in base} | {abs(a - b) for a in base for b in base}
+    return any(int(n) not in noti for n in re.findall(r"\d+", testo))
 
 
 def genera(domanda, schede, lingua):
@@ -129,7 +174,7 @@ def genera(domanda, schede, lingua):
     try:
         r = httpx.post(f"{LLM_URL}/v1/chat/completions", timeout=httpx.Timeout(50, connect=3), json={
             "messages": [{"role": "system", "content": ISTRUZIONI},
-                         {"role": "user", "content": f"TEXT:\n{schede}\n\nQUESTION: {domanda}\n{LINGUE[lingua]}"}],
+                         {"role": "user", "content": f"TODAY: {time.strftime('%Y-%m-%d')}\nTEXT:\n{schede}\n\nQUESTION: {domanda}\n{LINGUE[lingua]}"}],
             "temperature": 0.1, "max_tokens": 120})
         r.raise_for_status()
         scelta = r.json()["choices"][0]
@@ -143,8 +188,11 @@ def genera(domanda, schede, lingua):
         testo = testo[:max(testo.rfind(c) for c in ".!?") + 1]
     if not testo or re.search(r"non lo so|non contiene|testo fornito|not contain|n.t contain|provided text|don['\u2019]t know", testo, re.I):
         return None
-    # Un numero che non c'e' nelle schede e' quasi sicuramente inventato.
-    if set(re.findall(r"\d+", testo)) - set(re.findall(r"\d+", schede)):
+    # Un numero che non c'e' nelle schede e non si ricava con un calcolo semplice e' quasi sicuramente inventato.
+    if contiene(testo, VIETATE):
+        print("scartata, parola vietata:", testo)
+        return None
+    if CONTROLLO_NUMERI and numeri_inventati(testo, schede, domanda):
         print("scartata, numeri inventati:", testo)
         return None
     return testo
