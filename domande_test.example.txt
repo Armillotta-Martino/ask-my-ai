@@ -1,0 +1,9 @@
+# domanda | titolo atteso ("-" = deve dire che non lo sa). Formulazioni diverse da quelle nelle schede.
+Come ti chiami e cosa fai? | Presentazione
+Could you describe yourself briefly? | Presentazione
+Conosci React? | Competenze tecniche
+What's your main tech stack? | Competenze tecniche
+Da quando potresti cominciare? | Disponibilità
+Could you start next month? | Disponibilità
+Qual è la capitale della Francia? | -
+How tall is Mount Everest? | -

@@ -1,0 +1,35 @@
+name: ai-colloqui
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      LLM_URL: http://llm:8080
+    volumes:
+      - ./data:/data
+    # Solo dal Pi stesso: il tunnel Cloudflare punta a http://localhost:8020.
+    ports:
+      - "127.0.0.1:8020:8000"
+    cpus: 2        # lascia meta' processore alle altre app sul Pi
+    mem_limit: 1500m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Modello generativo: scrive solo quando nessuna scheda e' abbastanza vicina.
+  # Nessuna porta aperta: lo raggiunge solo "app".
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    restart: unless-stopped
+    command: -hf Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M -c 2048 -np 1 -t 3 --host 0.0.0.0
+    volumes:
+      - ./llm:/root/.cache
+    cpus: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
